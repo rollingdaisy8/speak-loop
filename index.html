@@ -1,0 +1,60 @@
+<!doctype html><html lang=ko><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Speak Loop</title>
+<style>
+*{box-sizing:border-box}body{background:#f3f5fc;color:#182149;font:16px/1.6 system-ui;margin:auto;padding:24px;max-width:700px;word-break:keep-all}header,footer{display:flex;align-items:center;justify-content:space-between}header{font:bold 22px Arial;letter-spacing:-1px}svg{vertical-align:middle;margin-right:8px}main{margin:7vh auto}h1{letter-spacing:-1.4px;line-height:1.4;margin-bottom:8px;font-size:clamp(25px,5vw,34px)}p,details{color:#505b79}article{background:white;padding:22px;border-radius:23px;margin:25px 0 14px;box-shadow:0 6px 26px #20328409}textarea,button{font:inherit;border:0;border-radius:14px}textarea{background:#f6f7fc;width:100%;padding:14px;resize:vertical;margin:8px 0;color:inherit}button{background:#e4e8fa;color:#303e90;cursor:pointer;padding:12px 16px;font-weight:650}button:disabled{opacity:.55}.primary{background:#4545db;color:white;width:100%;padding:17px}small,b{color:#4346c6}summary{cursor:pointer;font-weight:bold}#cue,#answer{overflow-wrap:anywhere;white-space:pre-wrap}#play{text-align:center}progress{width:100%;accent-color:#4846dc}#result{min-height:2em}#answer{font-size:21px}label{font-weight:650}details{margin-top:28px;font-size:15px}
+</style>
+<header><span><svg width="35" height="35" viewBox="0 0 36 36"><rect width="36" height="36" rx="11" fill="#4545db"/><path d="M8 16v5m5-11v16m5-19v22m5-16v10m5-7v4" stroke="white" stroke-width="3" stroke-linecap="round"/></svg>Speak Loop</span><small id=count></small></header>
+<main id=edit><h1>내 대본으로 말하기</h1>한국어 한 줄 다음에 영어 한 줄을 적어 주세요.
+<article><label for=scriptBox>연습 대본</label>
+<textarea rows=9 id=scriptBox placeholder="처음엔 그냥 취미였어.
+At first, it was just a hobby.
+
+점점 더 재미있어졌어.
+It got more and more fun."></textarea>
+<footer><small id=saved></small><b id=amount></b></footer></article>
+<button class=primary id=start>말하기 시작</button>
+<details><summary>아이폰 알람에 연결하기</summary><p>시계에서 알람 시간을 정하고 단축어 → 자동화 → 알람 → 중단될 때에서 해당 알람을 선택하세요. ‘즉시 실행’을 선택하고 ‘URL 열기’ 동작에 아래 주소를 넣으세요. 대본을 저장한 브라우저에서 열어 주세요.</p><button id=copy>연습 주소 복사</button><p>알람을 끄면 첫 문장이 열립니다. 잠금 해제가 필요할 수 있어요. 음성 인식은 브라우저에 따라 음성을 외부 서비스로 보낼 수 있어요.</p></details></main>
+<main id=play hidden><progress id=bar></progress><article><b id=step></b><h1 id=cue></h1><p id=result aria-live=polite></p><button class=primary id=mic>영어로 말하기</button><p><button id=reveal>정답 보기</button></p><div id=key hidden><p id=answer></p><button id=listen>듣기</button> <button id=next>직접 확인 후 통과</button></div></article><button id=back>대본 편집</button></main>
+<script>
+const $=id=>document.getElementById(id),on=(id,fn)=>$(id).onclick=fn,put=(id,v)=>$(id).textContent=v,show=(id,v)=>$(id).hidden=!v
+let lines=[],i=0,rec,delay
+const box=$('scriptBox'),SR=window.SpeechRecognition||window.webkitSpeechRecognition
+try{box.value=localStorage.speakLoop||''}catch{}
+function parse(){
+lines=box.value.split(/\n/).map(x=>x.trim()).filter(Boolean)
+let ok=lines.length>0&&lines.length%2===0
+put('amount',lines.length%2?'마지막 짝을 확인해 주세요':lines.length/2+'문장')
+$('start').disabled=!ok
+try{localStorage.speakLoop=box.value;put('saved','이 브라우저에 자동 저장')}catch{put('saved','저장 불가 · 원본을 보관하세요')}
+}
+box.oninput=parse;parse()
+function stop(){clearTimeout(delay);let old=rec;rec=null;old?.abort();window.speechSynthesis?.cancel();$('mic').disabled=false}
+function render(){
+stop();let done=i>=lines.length
+show('edit',false);show('play',true);show('key',false);show('reveal',!done)
+$('bar').max=lines.length;$('bar').value=i
+put('step',done?'연습 완료':(i/2+1)+' / '+lines.length/2)
+put('cue',done?lines.length/2+'문장 모두 끝냈어요!':lines[i])
+put('answer',lines[i+1]||'');put('result',done?'':SR?'영어로 말하면 80% 이상 일치할 때 넘어가요.':'음성 인식 미지원 · 말한 뒤 정답을 확인하세요.')
+put('mic',done?'다시 연습하기':'영어로 말하기');show('mic',done||!!SR);window.scrollTo(0,0)}
+function begin(){if(!$('start').disabled){i=0;render()}}
+on('start',begin);on('back',()=>{stop();show('play',false);show('edit',true)})
+on('reveal',()=>{show('key',true);show('reveal',false)})
+on('next',()=>{i+=2;render()})
+on('listen',()=>{stop();try{let u=new SpeechSynthesisUtterance(lines[i+1]);u.lang='en-US';speechSynthesis.speak(u)}catch{put('result','이 브라우저에서는 듣기가 지원되지 않아요.')}})
+function score(a,b){
+let words=s=>s.toLowerCase().replace(/['’]/g,'').match(/[a-z0-9]+/g)||[]
+let x=words(a),y=words(b),d=Array.from({length:y.length+1},(_,j)=>j)
+x.forEach((w,k)=>{let prev=d.slice();d[0]=k+1;y.forEach((v,j)=>d[j+1]=Math.min(prev[j+1]+1,d[j]+1,prev[j]+(v!==w)))})
+return 1-d[y.length]/Math.max(x.length,y.length,1)}
+on('mic',()=>{
+if(i>=lines.length)return begin()
+stop();let r
+try{r=rec=new SR();r.lang='en-US';$('mic').disabled=true;put('result','듣고 있어요…')
+r.onresult=e=>{if(rec!==r)return;rec=null;let t=e.results[0][0].transcript,s=score(t,lines[i+1]),pass=s>=.8
+put('result',t+' · '+Math.floor(s*100)+'% '+(pass?'통과':'다시 말해 보세요'))
+if(pass){show('key',false);show('reveal',false);delay=setTimeout(()=>{i+=2;render()},900)}else $('mic').disabled=false}
+r.onerror=r.onend=()=>{if(rec===r){rec=null;$('mic').disabled=false;put('result','음성을 인식하지 못했어요. 마이크 권한을 확인하거나 정답을 직접 확인하세요.')}};r.start()
+}catch{rec=null;$('mic').disabled=false;put('result','마이크를 사용할 수 없어요. 정답을 직접 확인하세요.')}})
+on('copy',async()=>{let url=location.origin+location.pathname+'#practice';try{await navigator.clipboard.writeText(url);put('copy','복사했어요')}catch{prompt('연습 주소',url)}})
+if(location.hash==='#practice')begin()
+</script></html>
